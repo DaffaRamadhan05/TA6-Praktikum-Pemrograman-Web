@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Weather Dashboard - Dark Theme + Map</title>
+
+    <!-- Leaflet Map CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        :root{
+            --bg-page:#0b1020;
+            --bg-card:#0f1724;
+            --text:#eef2ff;
+            --muted:#9aa4b2;
+            --accent:#38b2ac;
+            --border:rgba(255,255,255,0.06);
+        }
+
+        body{
+            background:var(--bg-page);
+            color:var(--text);
+            font-family:Segoe UI;
+            padding:20px;
+        }
+
+        .container{ max-width:1200px; margin:auto; }
+
+        header{
+            background:var(--bg-card);
+            padding:15px;
+            border-radius:10px;
+            border:1px solid var(--border);
+            margin-bottom:20px;
+        }
+
+        .header-top{ display:flex; justify-content:space-between; align-items:center; }
+
+        h1{ color:var(--accent); font-size:1.5rem; }
+
+        .toggle-btn{
+            background:var(--bg-page);
+            color:var(--text);
+            border:1px solid var(--border);
+            padding:8px 12px;
+            border-radius:6px;
+            cursor:pointer;
+        }
+
+        .search-section, .status-bar, .main-weather, .forecast-section{
+            background:var(--bg-card);
+            padding:18px;
+            border-radius:10px;
+            border:1px solid var(--border);
+            margin-bottom:20px;
+        }
+
+        input{
+            width:100%;
+            padding:12px;
+            border-radius:8px;
+            border:1px solid var(--border);
+            background:#0d1424;
+            color:var(--text);
+        }
+
+        .search-btn{
+            background:var(--accent);
+            color:#fff;
+            padding:10px 16px;
+            border-radius:8px;
+            border:none;
+            cursor:pointer;
+            margin-left:10px;
+        }
+
+        .search-row{ display:flex; margin-top:10px; }
+
+        .favorites{ display:flex; gap:8px; margin-top:15px; flex-wrap:wrap; }
+        .favorite-city{
+            background:#1a2238;
+            padding:6px 12px;
+            border-radius:999px;
+            cursor:pointer;
+        }
+
+        .status-bar{ display:flex; justify-content:space-between; }
+
+        #map{ width:100%; height:300px; border-radius:10px; margin-bottom:20px; }
+
+        .weather-main{ text-align:center; }
+        .weather-icon{ font-size:4rem; }
+        .temperature{ font-size:3rem; color:var(--accent); }
+        .weather-description{ text-transform:capitalize; color:var(--muted); }
+
+        .weather-details{
+            display:grid;
+            grid-template-columns:repeat(auto-fit,minmax(160px,1fr));
+            gap:12px;
+            margin-top:20px;
+        }
+        .detail-item{
+            background:#101725;
+            border:1px solid var(--border);
+            padding:12px;
+            border-radius:8px;
+            text-align:center;
+        }
+
+        .forecast-grid{
+            display:grid;
+            grid-template-columns:repeat(auto-fit,minmax(150px,1fr));
+            gap:12px;
+        }
+
+        .forecast-card{
+            background:#101725;
+            padding:12px;
+            border-radius:8px;
+            text-align:center;
+            border:1px solid var(--border);
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+
+    <header>
+        <div class="header-top">
+            <h1>🌤 Weather Overview</h1>
+            <div>
+                <button class="toggle-btn" id="unitToggle">°C</button>
+                <button class="toggle-btn" id="themeToggle">☀️ Light</button>
+            </div>
+        </div>
+    </header>
+
+    <div class="search-section">
+        <h3>🔍 Cari Kota</h3>
+        <div class="search-row">
+            <input type="text" id="cityInput" placeholder="Contoh: Jakarta, Tokyo, London">
+            <button class="search-btn" id="searchBtn">Search</button>
+        </div>
+        <div class="favorites" id="favoritesList"></div>
+    </div>
+
+    <div class="status-bar">
+        <span id="statusText">Ready</span>
+        <span id="lastUpdate">Last update: -</span>
+    </div>
+
+    <!-- MAP SECTION -->
+    <div id="map"></div>
+
+    <div id="weatherContent" class="main-weather hidden">
+        <h2 id="locationName"></h2>
+        <p id="weatherTime" style="color:var(--muted);"></p>
+
+        <div class="weather-icon" id="weatherIcon"></div>
+        <div class="temperature" id="temperature"></div>
+        <div class="weather-description" id="weatherDesc"></div>
+
+        <div class="weather-details">
+            <div class="detail-item"><div>Humidity</div><div id="humidity"></div></div>
+            <div class="detail-item"><div>Wind</div><div id="windSpeed"></div></div>
+            <div class="detail-item"><div>Feels Like</div><div id="feelsLike"></div></div>
+            <div class="detail-item"><div>Pressure</div><div id="pressure"></div></div>
+            <div class="detail-item"><div>Visibility</div><div id="visibility"></div></div>
+            <div class="detail-item"><div>Cloudiness</div><div id="cloudiness"></div></div>
+        </div>
+    </div>
+
+    <div class="forecast-section">
+        <h3>📅 5-Day Forecast</h3>
+        <div class="forecast-grid" id="forecastGrid"></div>
+    </div>
+
+</div>
+
+<!-- Leaflet JS -->
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+const API_KEY = "3ae191b5388b5e875735bb05bf25c0cb";
+let currentUnit = "metric";
+let map, mapMarker;
+
+// Init map
+function initMap(){
+    map = L.map("map").setView([-6.2, 106.8], 10);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom:19 }).addTo(map);
+}
+
+function updateMap(lat, lon){
+    map.setView([lat, lon], 11);
+
+    if(mapMarker) map.removeLayer(mapMarker);
+
+    mapMarker = L.marker([lat, lon]).addTo(map);
+}
+
+// Weather fetch
+async function fetchWeather(city){
+    const res = await fetch(`https://api.openweathermap.org/data/2.5/weather?q=${city}&appid=${API_KEY}&units=${currentUnit}`);
+    const data = await res.json();
+
+    if(data.cod !== 200){ alert("Kota tidak ditemukan"); return; }
+
+    displayWeather(data);
+    updateMap(data.coord.lat, data.coord.lon);
+
+    const forecastRes = await fetch(`https://api.openweathermap.org/data/2.5/forecast?q=${city}&appid=${API_KEY}&units=${currentUnit}`);
+    displayForecast(await forecastRes.json());
+}
+
+function displayWeather(data){
+    document.getElementById("weatherContent").classList.remove("hidden");
+    document.getElementById("locationName").textContent = `${data.name}, ${data.sys.country}`;
+    document.getElementById("weatherTime").textContent = new Date().toLocaleString();
+
+    document.getElementById("weatherIcon").textContent = getWeatherEmoji(data.weather[0].id);
+    document.getElementById("temperature").textContent = Math.round(data.main.temp) + (currentUnit === "metric" ? "°C" : "°F");
+    document.getElementById("weatherDesc").textContent = data.weather[0].description;
+
+    document.getElementById("humidity").textContent = data.main.humidity + "%";
+    document.getElementById("windSpeed").textContent = data.wind.speed + (currentUnit === "metric" ? " m/s" : " mph");
+    document.getElementById("feelsLike").textContent = Math.round(data.main.feels_like) + "°";
+    document.getElementById("pressure").textContent = data.main.pressure + " hPa";
+    document.getElementById("visibility").textContent = (data.visibility/1000) + " km";
+    document.getElementById("cloudiness").textContent = data.clouds.all + "%";
+}
+
+function displayForecast(data){
+    const grid = document.getElementById("forecastGrid");
+    grid.innerHTML = "";
+
+    const list = data.list.filter(x => x.dt_txt.includes("12:00:00"));
+
+    list.forEach(day =>{
+        grid.innerHTML += `
+            <div class='forecast-card'>
+                <div><strong>${new Date(day.dt*1000).toLocaleDateString()}</strong></div>
+                <div style="font-size:2rem;">${getWeatherEmoji(day.weather[0].id)}</div>
+                <div>${day.weather[0].description}</div>
+                <div style="margin-top:6px;">${Math.round(day.main.temp)}°C</div>
+            </div>
+        `;
+    });
+}
+
+function getWeatherEmoji(id){
+    if(id>=200 && id<300) return "⛈️";
+    if(id>=300 && id<500) return "🌦️";
+    if(id>=500 && id<600) return "🌧️";
+    if(id>=600 && id<700) return "❄️";
+    if(id===800) return "☀️";
+    if(id>800) return "☁️";
+    return "🌤️";
+}
+
+// Search button
+document.getElementById("searchBtn").onclick = () =>{
+    const city = document.getElementById("cityInput").value.trim();
+    if(city) fetchWeather(city);
+};
+
+// Init
+initMap();
+fetchWeather("Jakarta");
+</script>
+
+</body>
+</html>
